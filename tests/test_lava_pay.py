@@ -546,3 +546,20 @@ async def test_lava_email_rejection_reaches_lana(env):
     await _pay(dp, bot, session, f"lava_pay:session:RUB:{bid}")
     assert "lava.top не принял" in _last_edit(session)["text"]
     assert any("не принял email" in t and EMAIL in t for t in _admin_texts(session))
+
+
+@pytest.mark.asyncio
+async def test_seller_email_refused_asks_other_address(env):
+    """«Incorrect email to purchase» — не опечатка: клиента просят другой
+    адрес (без «похоже, опечатка»), Лане объясняют, что это email продавца."""
+    dp, bot, gcal, session = env
+    await _save_email()
+    bid = await _hold(dp, bot, session)
+    dp["lava"].fail = "refused"
+    await _pay(dp, bot, session, f"lava_pay:session:RUB:{bid}")
+    text = _last_edit(session)["text"]
+    assert "другой" in text and "опечатка" not in text
+    assert any("не продаёт на этот email" in t and EMAIL in t for t in _admin_texts(session))
+    dp["lava"].fail = None
+    await _send_text(dp, bot, "other@gmail.com", mid=8102)
+    assert dp["lava"].created == [("other@gmail.com", OFFERS["session"], "RUB")]

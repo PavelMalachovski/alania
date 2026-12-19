@@ -217,6 +217,12 @@ def _valid_email(email: str) -> bool:
     return len(email) <= 254 and EMAIL_RE.fullmatch(email) is not None
 
 
+EMAIL_REFUSED_TEXT = (
+    "lava.top не принимает оплату на этот email. Укажи, пожалуйста, другой "
+    "адрес — на него придёт чек."
+)
+
+
 def email_problem(email: str) -> str:
     """Что именно не так с адресом — подсказка вместо «не похоже на email»."""
     if "@" not in email:
@@ -294,6 +300,23 @@ async def _issue_invoice(bot: Bot, chat_id: int, message_id: int, tg_id: int,
     try:
         invoice = await lava.create_invoice(email, OFFERS[product], currency)
     except LavaError as e:
+        if e.email_refused:
+            # Адрес правильный, но lava.top не продаёт на него — так бывает с
+            # email аккаунта продавца (Лана проверяет оплату со своего адреса).
+            # Правила для EMAIL_RE тут нет: просим другой адрес, Лане — почему.
+            await _ask_email(bot, chat_id, message_id, state, product, currency,
+                             booking_id, reason=EMAIL_REFUSED_TEXT)
+            who = await pay.booking_client_line(tg_id)
+            await pay.notify_admins(
+                bot, admin_ids or [],
+                "⚠️ <b>lava.top не продаёт на этот email</b>\n\n"
+                f"<b>Email:</b> <code>{html.quote(email)}</code>\n{who}\n\n"
+                "Так lava.top отвечает, если это email аккаунта продавца: "
+                "купить у себя нельзя. Для проверки оплаты введи в боте "
+                "другой адрес. Клиента бот уже попросил указать другой email.\n\n"
+                f"<code>{html.quote(str(e)[:500])}</code>",
+            )
+            return
         if e.email_invalid:
             await _ask_email(bot, chat_id, message_id, state, product, currency,
                              booking_id, reason="lava.top не принял этот email. "
