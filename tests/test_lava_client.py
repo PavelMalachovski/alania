@@ -132,3 +132,21 @@ async def test_cyrillic_email_rejection_is_an_email_error():
     finally:
         await server.close()
     assert e.value.email_invalid is True
+
+
+@pytest.mark.asyncio
+async def test_seller_email_is_refused_not_invalid_format():
+    """Ответ живого API на email аккаунта продавца (Лана проверяла оплату со
+    своего адреса): формат правильный, но покупать на него нельзя."""
+    async def handler(request):
+        return web.json_response({"error": "Incorrect email to purchase", "details": {},
+                                  "timestamp": "2026-12-19T15:22:30+02:00"}, status=400)
+
+    server, client = await _serve([("POST", "/api/v2/invoice", handler)])
+    try:
+        with pytest.raises(LavaError) as e:
+            await client.create_invoice("seller@gmail.com", "offer-1", "RUB")
+    finally:
+        await server.close()
+    assert e.value.email_refused is True
+    assert e.value.email_invalid is True

@@ -46,7 +46,7 @@ class FakeLava:
     def __init__(self):
         self.statuses = {}        # invoice_id -> статус
         self.created = []         # (email, offer_id, currency)
-        self.fail = None          # None | "down" | "email"
+        self.fail = None          # None | "down" | "email" | "refused"
         self._n = 0
 
     async def create_invoice(self, email, offer_id, currency):
@@ -54,6 +54,8 @@ class FakeLava:
             raise LavaError("lava down")
         if self.fail == "email":
             raise LavaError("bad email", email_invalid=True)
+        if self.fail == "refused":
+            raise LavaError("Incorrect email to purchase", email_refused=True)
         self._n += 1
         iid = f"inv_{self._n}"
         self.statuses[iid] = "new"

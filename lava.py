@@ -25,6 +25,10 @@ OFFERS = {
 }
 CURRENCIES = ("RUB", "EUR")
 
+# Текст 400 от POST /api/v2/invoice, когда адрес валиден, но покупать на него
+# нельзя (email аккаунта продавца). Сравнивается в нижнем регистре.
+EMAIL_REFUSED_ERROR = "incorrect email to purchase"
+
 # Статусы счёта — в нашей нормализованной форме (normalize_status): живой API
 # отдаёт их по-разному — «new» в ответе на создание и «IN_PROGRESS»,
 # «COMPLETED», «FAILED» в GET /api/v1/invoices (SDK обещал «in-progress»).
@@ -40,11 +44,17 @@ def normalize_status(raw: str | None) -> str:
 
 class LavaError(Exception):
     """lava.top недоступен или ответил ошибкой. email_invalid — ошибка именно
-    в email (400 с details.email): человека просим ввести адрес заново."""
+    в email (400 с details.email): человека просим ввести адрес заново.
+    email_refused — адрес правильный, но покупать на него lava.top не даёт
+    («Incorrect email to purchase»): так он отвечает на email самого продавца
+    (аккаунта, где заведены офферы) — например, когда Лана проверяет оплату
+    со своего адреса."""
 
-    def __init__(self, message: str, *, email_invalid: bool = False):
+    def __init__(self, message: str, *, email_invalid: bool = False,
+                 email_refused: bool = False):
         super().__init__(message)
-        self.email_invalid = email_invalid
+        self.email_invalid = email_invalid or email_refused
+        self.email_refused = email_refused
 
 
 @dataclass(frozen=True)
@@ -89,6 +99,8 @@ class LavaClient:
                             f"lava.top {method} {path}: {resp.status} {data}",
                             email_invalid=resp.status == 400
                             and ("email" in details or "email" in message),
+                            email_refused=resp.status == 400
+                            and EMAIL_REFUSED_ERROR in message,
                         )
                     return data or {}
         except aiohttp.ClientError as e:
